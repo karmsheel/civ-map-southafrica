@@ -1,0 +1,23 @@
+{
+  "name": "park-rynie-map",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Park Rynie in Civilization style \u2014 a hex-tile map of a real KwaZulu-Natal coastal town.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 0.0.0.0",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "fetch-data": "node scripts/fetch-osm.mjs",
+    "screenshots": "node tools/screenshot.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "vite": "^7.1.9",
+    "vitest": "^3.2.4",
+    "playwright-core": "^1.56.0"
+  }
+}

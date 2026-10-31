@@ -1,0 +1,342 @@
+/* ==========================================================================
+   Park Rynie — app shell layout
+   Full-bleed map with floating Civ-style panels, a title bar, a status strip
+   and a minimap. Owned by the Lead; component internals live in ui.css.
+   ========================================================================== */
+
+.app-shell {
+  position: relative;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  background: radial-gradient(120% 100% at 50% 0%, #173242 0%, #0b1114 62%, #070a0c 100%);
+}
+
+/* --- Map stage ------------------------------------------------------------ */
+
+.map-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.map-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+  outline: none;
+}
+.map-canvas.is-panning {
+  cursor: grabbing;
+}
+
+/* Soft vignette + warm light so the map sits inside the Civ frame. */
+.map-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(140% 110% at 50% 42%, transparent 52%, rgba(4, 7, 9, 0.55) 100%),
+    linear-gradient(180deg, rgba(8, 12, 15, 0.55) 0%, transparent 16%, transparent 84%, rgba(8, 12, 15, 0.6) 100%);
+  z-index: 5;
+}
+
+/* --- Top bar -------------------------------------------------------------- */
+
+.top-bar-slot {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--topbar-h);
+  z-index: 30;
+  pointer-events: none;
+}
+.top-bar-slot > * {
+  pointer-events: auto;
+}
+
+/* --- Floating side panels ------------------------------------------------- */
+
+.sidebar {
+  position: absolute;
+  top: calc(var(--topbar-h) + var(--gutter));
+  bottom: calc(var(--statusbar-h) + var(--gutter));
+  width: var(--sidebar-w);
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  padding-right: 2px;
+  transition: transform 0.3s var(--ease), opacity 0.24s var(--ease);
+}
+
+.sidebar-left {
+  left: var(--gutter);
+}
+
+.sidebar-right {
+  right: var(--gutter);
+  width: var(--sidebar-right-w);
+}
+
+.sidebar.is-collapsed {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-16px);
+}
+.sidebar-right.is-collapsed {
+  transform: translateX(16px);
+}
+
+/* --- Map controls (zoom cluster) ------------------------------------------ */
+
+.map-controls {
+  position: absolute;
+  right: calc(var(--sidebar-right-w) + var(--gutter) * 2);
+  bottom: calc(var(--statusbar-h) + var(--gutter) + 4px);
+  z-index: 24;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.map-controls .civ-btn {
+  width: 38px;
+  height: 34px;
+  padding: 0;
+  font-size: 16px;
+  letter-spacing: 0;
+}
+
+/* --- Minimap -------------------------------------------------------------- */
+
+.minimap-panel {
+  position: absolute;
+  right: calc(var(--sidebar-right-w) + var(--gutter) * 2 + 50px);
+  bottom: calc(var(--statusbar-h) + var(--gutter));
+  z-index: 24;
+  width: 216px;
+  padding: 8px 10px 10px;
+  transition: opacity 0.2s var(--ease), transform 0.2s var(--ease);
+}
+.minimap-panel.is-collapsed {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(8px);
+}
+.minimap-panel h2 {
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--civ-gold);
+  margin-bottom: 6px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.minimap-panel h2::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(to right, rgba(200, 163, 74, 0.5), transparent);
+}
+.minimap-canvas {
+  display: block;
+  width: 194px;
+  height: 132px;
+  border: 1px solid rgba(200, 163, 74, 0.4);
+  border-radius: 3px;
+  cursor: crosshair;
+  background: var(--civ-sea);
+}
+.minimap-caption {
+  margin-top: 5px;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--civ-parchment-mute);
+}
+
+/* --- Status bar ----------------------------------------------------------- */
+
+#status-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--statusbar-h);
+  z-index: 32;
+  border-top: 1px solid rgba(200, 163, 74, 0.28);
+  background: linear-gradient(180deg, rgba(12, 17, 20, 0.92), rgba(8, 11, 13, 0.98));
+  backdrop-filter: blur(6px);
+}
+
+/* --- Boot / loading / error ------------------------------------------------ */
+
+.boot-screen {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 18px;
+  text-align: center;
+  padding: 24px;
+  background:
+    radial-gradient(90% 70% at 50% 40%, #17384a 0%, #0c161c 55%, #06090b 100%);
+  transition: opacity 0.5s var(--ease), visibility 0.5s;
+}
+.boot-screen.is-hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.boot-screen h1 {
+  font-size: clamp(30px, 6vw, 54px);
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--civ-parchment);
+  text-shadow: 0 2px 24px rgba(200, 163, 74, 0.35);
+}
+.boot-screen .boot-sub {
+  font-family: var(--font-display);
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  font-size: 11px;
+  color: var(--civ-gold);
+}
+.boot-hex {
+  width: 66px;
+  height: 74px;
+  background: conic-gradient(from 0deg, transparent 0 30%, var(--civ-gold) 30% 55%, transparent 55% 100%);
+  clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+  animation: boot-spin 1.6s linear infinite;
+  opacity: 0.85;
+}
+@keyframes boot-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.boot-status {
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--civ-parchment-mute);
+  min-height: 1.2em;
+}
+.boot-screen.is-error .boot-hex {
+  background: conic-gradient(from 0deg, transparent 0 30%, var(--civ-red) 30% 55%, transparent 55% 100%);
+  animation: none;
+}
+.boot-retry {
+  margin-top: 4px;
+}
+
+#modal-root {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  pointer-events: none;
+}
+#modal-root > * {
+  pointer-events: auto;
+}
+
+/* Mobile drawer backdrop */
+.panel-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 22;
+  background: rgba(4, 7, 9, 0.55);
+  backdrop-filter: blur(2px);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.25s var(--ease), visibility 0.25s;
+}
+.panel-backdrop.is-visible {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* --- Responsive ----------------------------------------------------------- */
+
+@media (max-width: 1180px) {
+  :root {
+    --sidebar-w: 280px;
+    --sidebar-right-w: 316px;
+  }
+  .minimap-panel {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  :root {
+    --topbar-h: 58px;
+    --gutter: 10px;
+  }
+
+  .sidebar {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: min(86vw, 340px);
+    padding-top: calc(var(--topbar-h) + 10px);
+    padding-bottom: calc(var(--statusbar-h) + 10px);
+    background: linear-gradient(180deg, rgba(10, 14, 17, 0.98), rgba(8, 11, 13, 0.99));
+    border-right: 1px solid var(--civ-gold-dim);
+    box-shadow: var(--civ-shadow);
+    z-index: 40;
+    transform: translateX(-105%);
+    opacity: 1;
+    overflow-y: auto;
+  }
+  .sidebar-left {
+    left: 0;
+  }
+  .sidebar-right {
+    right: 0;
+    left: auto;
+    border-right: 0;
+    border-left: 1px solid var(--civ-gold-dim);
+    width: min(92vw, 372px);
+    transform: translateX(105%);
+  }
+  .sidebar.is-open {
+    transform: translateX(0);
+  }
+  .sidebar.is-collapsed {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateX(-105%);
+  }
+  .sidebar-right.is-collapsed {
+    transform: translateX(105%);
+  }
+
+  .map-controls {
+    right: var(--gutter);
+    bottom: calc(var(--statusbar-h) + var(--gutter));
+  }
+
+  .boot-screen h1 {
+    letter-spacing: 0.14em;
+  }
+}
+
+@media (max-height: 620px) and (min-width: 901px) {
+  .minimap-panel {
+    display: none;
+  }
+}

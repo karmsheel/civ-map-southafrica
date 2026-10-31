@@ -1,0 +1,321 @@
+/* ==========================================================================
+   Park Rynie — Civilization Style
+   Base layer: design tokens, reset, typography, shared primitives.
+   The look is deliberately Civ V/VI: dark stone and sea-glass panels, thin
+   gold filigree, parchment text, serif small-caps headings.
+   ========================================================================== */
+
+:root {
+  color-scheme: dark;
+
+  /* Ink & stone */
+  --civ-ink: #0b0f12;
+  --civ-stone: #1a2126;
+  --civ-stone-2: #232b31;
+  --civ-stone-3: #2e383f;
+
+  /* Panels */
+  --civ-panel: rgba(17, 23, 27, 0.94);
+  --civ-panel-soft: rgba(24, 31, 36, 0.9);
+  --civ-panel-raised: rgba(37, 46, 52, 0.95);
+
+  /* Parchment & gold */
+  --civ-parchment: #efe3c6;
+  --civ-parchment-dim: #c9bb9c;
+  --civ-parchment-mute: #9f937b;
+  --civ-gold: #c8a34a;
+  --civ-gold-bright: #f4dc95;
+  --civ-gold-dim: #7d682f;
+  --civ-gold-glow: rgba(200, 163, 74, 0.22);
+
+  /* Accents */
+  --civ-sea: #14364a;
+  --civ-green: #5b8a4a;
+  --civ-red: #d0705a;
+  --civ-blue: #4a7fa5;
+
+  /* Yield colours (Civ convention) */
+  --yield-food: #7cb342;
+  --yield-production: #c98b3c;
+  --yield-gold: #e8c34a;
+
+  /* Geometry */
+  --civ-radius: 7px;
+  --civ-radius-sm: 4px;
+  --topbar-h: 66px;
+  --statusbar-h: 30px;
+  --sidebar-w: 312px;
+  --sidebar-right-w: 358px;
+  --gutter: 14px;
+
+  /* Depth */
+  --civ-shadow: 0 20px 48px rgba(0, 0, 0, 0.55), 0 2px 0 rgba(255, 255, 255, 0.03) inset;
+  --civ-shadow-sm: 0 8px 20px rgba(0, 0, 0, 0.4);
+
+  /* Type */
+  --font-display: 'Palatino Linotype', 'Book Antiqua', Palatino, 'Iowan Old Style', Georgia,
+    'Times New Roman', serif;
+  --font-ui: 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: 'SFMono-Regular', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace;
+
+  /* Motion */
+  --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--civ-ink);
+  color: var(--civ-parchment);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 1.45;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+#app {
+  height: 100%;
+  isolation: isolate;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 600;
+  color: var(--civ-parchment);
+}
+
+p {
+  margin: 0;
+}
+
+a {
+  color: var(--civ-gold-bright);
+  text-decoration-color: var(--civ-gold-dim);
+  text-underline-offset: 2px;
+}
+a:hover {
+  color: #fff2c4;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+ul,
+ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+::selection {
+  background: rgba(200, 163, 74, 0.35);
+  color: #fff;
+}
+
+/* Accessible focus ring that still reads as Civ gold. */
+:focus-visible {
+  outline: 2px solid var(--civ-gold-bright);
+  outline-offset: 2px;
+}
+
+/* --- Shared primitives ---------------------------------------------------- */
+
+.civ-panel {
+  position: relative;
+  background: var(--civ-panel);
+  border: 1px solid var(--civ-gold-dim);
+  border-radius: var(--civ-radius);
+  box-shadow: var(--civ-shadow), inset 0 0 0 1px rgba(200, 163, 74, 0.12);
+  backdrop-filter: blur(5px);
+}
+
+/* Filigree corner ticks — pure decoration, cheap to paint. */
+.civ-panel::before {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border: 1px solid rgba(200, 163, 74, 0.14);
+  border-radius: calc(var(--civ-radius) - 2px);
+  pointer-events: none;
+}
+
+.civ-heading {
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--civ-gold);
+}
+
+.civ-subheading {
+  font-family: var(--font-display);
+  font-size: 16px;
+  letter-spacing: 0.04em;
+  color: var(--civ-parchment);
+}
+
+.civ-muted {
+  color: var(--civ-parchment-mute);
+}
+
+.civ-divider {
+  height: 1px;
+  border: 0;
+  margin: 10px 0;
+  background: linear-gradient(
+    to right,
+    transparent,
+    rgba(200, 163, 74, 0.42),
+    transparent
+  );
+}
+
+.civ-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: var(--civ-radius-sm);
+  border: 1px solid var(--civ-gold-dim);
+  background: linear-gradient(180deg, rgba(58, 70, 78, 0.9), rgba(30, 38, 43, 0.95));
+  color: var(--civ-parchment);
+  font-family: var(--font-display);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: border-color 0.18s var(--ease), background 0.18s var(--ease),
+    transform 0.08s var(--ease), color 0.18s var(--ease);
+}
+.civ-btn:hover {
+  border-color: var(--civ-gold-bright);
+  color: #fff4cf;
+  background: linear-gradient(180deg, rgba(74, 88, 97, 0.95), rgba(38, 47, 53, 0.98));
+}
+.civ-btn:active {
+  transform: translateY(1px);
+}
+.civ-btn[aria-pressed='true'],
+.civ-btn.is-active {
+  border-color: var(--civ-gold-bright);
+  color: #fff4cf;
+  box-shadow: 0 0 0 1px rgba(200, 163, 74, 0.35), inset 0 0 14px var(--civ-gold-glow);
+}
+.civ-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.civ-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--civ-gold-dim);
+  font-family: var(--font-ui);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--civ-parchment-dim);
+  white-space: nowrap;
+}
+.civ-pill.is-live {
+  border-color: rgba(109, 168, 84, 0.75);
+  color: #b6df9f;
+  background: rgba(74, 124, 54, 0.18);
+}
+.civ-pill.is-sample,
+.civ-pill.is-planned {
+  border-color: rgba(200, 163, 74, 0.6);
+  color: var(--civ-gold-bright);
+  background: rgba(200, 163, 74, 0.12);
+}
+.civ-pill.is-error {
+  border-color: rgba(168, 69, 47, 0.8);
+  color: #f0b3a2;
+  background: rgba(168, 69, 47, 0.16);
+}
+.civ-pill.is-loading {
+  border-color: rgba(74, 127, 165, 0.8);
+  color: #b9d8ec;
+  background: rgba(74, 127, 165, 0.16);
+}
+
+.civ-yield {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  font-size: 12px;
+}
+.civ-yield--food {
+  color: var(--yield-food);
+}
+.civ-yield--production {
+  color: var(--yield-production);
+}
+.civ-yield--gold {
+  color: var(--yield-gold);
+}
+
+.civ-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(200, 163, 74, 0.4) transparent;
+}
+.civ-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.civ-scroll::-webkit-scrollbar-thumb {
+  background: rgba(200, 163, 74, 0.34);
+  border-radius: 999px;
+}
+.civ-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

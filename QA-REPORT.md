@@ -1,5 +1,7 @@
 # QA Report — Park Rynie · Civilization Style
 
+> Historical. The site now boots the national South Africa map. This report covers the earlier town-scale experiment only.
+
 **Date:** 2026-10-31 · **Build under test:** `dist/` from `npx vite build` (154 KB JS / 52 KB gz, 35 KB CSS / 7.4 KB gz, 704 KB OSM bundle / 176 KB gz)
 **Verdict: PASS — ship it.** No open blocker. The three high-severity defects found during QA (wrong hex picking, overlay grid-origin drift, terrain-cache thrash) were fixed and re-verified; four low-severity polish items remain and are listed below.
 

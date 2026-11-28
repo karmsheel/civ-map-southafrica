@@ -1,0 +1,281 @@
+@import '../styles/base.css';
+
+html,
+body,
+#app {
+  height: 100%;
+  overflow: hidden;
+}
+
+.shell {
+  height: 100%;
+  display: grid;
+  grid-template-rows: 58px 1fr 28px;
+  background: var(--civ-ink);
+  color: var(--civ-parchment);
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 14px;
+  background: linear-gradient(180deg, #1c242b, #12181d);
+  border-bottom: 1px solid var(--civ-gold-dim);
+  z-index: 3;
+}
+
+.brand {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 180px;
+}
+
+.brand h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.brand span {
+  color: var(--civ-gold);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.yields {
+  display: flex;
+  gap: 14px;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
+
+.yields b {
+  font-weight: 600;
+}
+
+.yields .food { color: var(--yield-food); }
+.yields .prod { color: var(--yield-production); }
+.yields .gold { color: var(--yield-gold); }
+
+.spacer { flex: 1; }
+
+.search {
+  position: relative;
+}
+
+.search input {
+  width: 220px;
+  background: #0e1418;
+  color: var(--civ-parchment);
+  border: 1px solid var(--civ-gold-dim);
+  border-radius: 4px;
+  padding: 6px 8px;
+  font: inherit;
+  font-size: 13px;
+}
+
+.search-results {
+  position: absolute;
+  top: 34px;
+  right: 0;
+  width: 280px;
+  max-height: 280px;
+  overflow: auto;
+  background: var(--civ-panel);
+  border: 1px solid var(--civ-gold-dim);
+  border-radius: 6px;
+  z-index: 6;
+}
+
+.search-results button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  color: var(--civ-parchment);
+  border: 0;
+  padding: 7px 10px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.search-results button:hover { background: var(--civ-stone-3); }
+
+.res-switch,
+.top-actions {
+  display: flex;
+  gap: 4px;
+}
+
+button.chip,
+button.text {
+  background: #12181d;
+  color: var(--civ-parchment-dim);
+  border: 1px solid #3a4450;
+  border-radius: 4px;
+  padding: 5px 8px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+button.chip[aria-pressed='true'] {
+  color: #1a1408;
+  background: var(--civ-gold);
+  border-color: var(--civ-gold-bright);
+}
+
+.map-stage {
+  position: relative;
+  min-height: 0;
+}
+
+.map-stage canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: grab;
+  touch-action: none;
+}
+
+.map-stage canvas:active { cursor: grabbing; }
+
+.dock {
+  position: absolute;
+  left: 14px;
+  top: 12px;
+  display: flex;
+  gap: 4px;
+  padding: 6px;
+  background: var(--civ-panel);
+  border: 1px solid var(--civ-gold-dim);
+  border-radius: 8px;
+  z-index: 4;
+}
+
+.panel {
+  position: absolute;
+  top: 12px;
+  width: min(360px, calc(100vw - 24px));
+  max-height: calc(100% - 78px);
+  overflow: auto;
+  background: var(--civ-panel);
+  border: 1px solid var(--civ-gold-dim);
+  border-radius: 8px;
+  box-shadow: var(--civ-shadow);
+  padding: 12px 14px 16px;
+  z-index: 4;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.panel.left { left: 12px; }
+.panel.right { right: 12px; }
+.panel h2 {
+  margin: 0 0 8px;
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 600;
+}
+.panel h3 {
+  margin: 12px 0 4px;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--civ-gold);
+}
+.panel p { margin: 6px 0; color: var(--civ-parchment-dim); }
+.muted { color: var(--civ-parchment-mute); }
+.panel table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+.panel th,
+.panel td {
+  text-align: right;
+  padding: 3px 4px;
+  border-bottom: 1px solid #2a333b;
+}
+.panel th:first-child,
+.panel td:first-child { text-align: left; }
+.panel button.link {
+  background: none;
+  border: 0;
+  color: var(--civ-gold-bright);
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 12px;
+  font-size: 11px;
+  color: var(--civ-parchment-mute);
+  background: #10161b;
+  border-top: 1px solid #2a333b;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.boot,
+.modal {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(8, 12, 16, 0.72);
+  z-index: 8;
+}
+
+.boot-card,
+.modal-card {
+  width: min(560px, calc(100vw - 32px));
+  background: #141b20;
+  border: 1px solid var(--civ-gold);
+  border-radius: 10px;
+  padding: 22px 22px 18px;
+  box-shadow: var(--civ-shadow);
+}
+
+.boot-card h1,
+.modal-card h2 {
+  margin: 0 0 6px;
+  font-family: var(--font-display);
+}
+
+.modal-card {
+  max-height: min(78vh, 720px);
+  overflow: auto;
+}
+
+.source {
+  border-top: 1px solid #2a333b;
+  padding: 8px 0;
+}
+.source a { color: var(--civ-gold-bright); }
+
+.line {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 0;
+}
+.line span:last-child { text-align: right; }
+
+@media (max-width: 800px) {
+  .yields, .brand span { display: none; }
+  .search input { width: 120px; }
+  .panel.left { display: none; }
+  .panel.left.open { display: block; top: auto; bottom: 64px; max-height: 46%; }
+}

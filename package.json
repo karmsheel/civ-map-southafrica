@@ -1,8 +1,8 @@
 {
-  "name": "park-rynie-map",
+  "name": "sa-civ-map",
   "private": true,
-  "version": "0.1.0",
-  "description": "Park Rynie in Civilization style \u2014 a hex-tile map of a real KwaZulu-Natal coastal town.",
+  "version": "0.2.0",
+  "description": "South Africa as a Civilization-style hex map. Facts are ingested separately from the game translation.",
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
@@ -12,6 +12,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "fetch-data": "node scripts/fetch-osm.mjs",
+    "ingest": "python3 scripts/ingest/build_facts.py",
     "screenshots": "node tools/screenshot.mjs"
   },
   "devDependencies": {
@@ -19,5 +20,8 @@
     "vite": "^7.1.9",
     "vitest": "^3.2.4",
     "playwright-core": "^1.56.0"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true
   }
 }

@@ -1,18 +1,13 @@
 /**
- * Entry point. Boots the app shell from src/app.ts.
+ * Entry point. The national map is the product. The town-scale Park Rynie
+ * modules remain for their unit tests; they are not what boots.
  */
 
-import './styles/base.css';
-import './styles/app.css';
-import { boot } from './app.ts';
+import { boot } from './sa/app.ts';
 
 const root = document.getElementById('app');
-
-if (!root) {
-  throw new Error('Missing #app mount point');
-}
+if (!root) throw new Error('Missing #app');
 
 boot(root).catch((error: unknown) => {
-  // app.ts paints its own error screen; this is the last-resort console trail.
-  console.error('[park-rynie] fatal boot error', error);
+  console.error('[sa-civ] fatal boot error', error);
 });

@@ -4,7 +4,7 @@
  * live so they stay crisp.
  */
 
-import { hexCenter, hexCorners, hexKey, hexNeighbors, worldToHex } from '../core/hex.ts';
+import { axialToOffset, hexKey, offsetToAxial, worldToHex } from '../core/hex.ts';
 import type { Point } from '../core/geo.ts';
 import { PROVINCE_COLOR, TERRAIN, type CommodityId } from '../overlay/rules.ts';
 import type { GameCity, GameTile, GameWorld } from '../overlay/translate.ts';
@@ -73,6 +73,12 @@ function ramp(stops: string[], t: number): string {
   return `rgb(${ch(16)},${ch(8)},${ch(0)})`;
 }
 
+const HEX_COS = Array.from({ length: 6 }, (_, i) => Math.cos((Math.PI / 180) * (60 * i - 30)));
+const HEX_SIN = Array.from({ length: 6 }, (_, i) => Math.sin((Math.PI / 180) * (60 * i - 30)));
+// Axial neighbor across edge e (corner e -> corner (e + 1) % 6) for pointy-top hexes (+x east, +y south).
+const EDGE_AXIAL_DQ = [1, 0, -1, -1, 0, 1];
+const EDGE_AXIAL_DR = [0, 1, 1, 0, -1, -1];
+
 export class MapView {
   private camera: Camera = { x: 0, y: 0, zoom: 1 };
   private lens: LensId = 'terrain';
@@ -80,6 +86,13 @@ export class MapView {
   private selected: GameTile | null = null;
   private cache: HTMLCanvasElement | null = null;
   private cacheMeta: { minX: number; minY: number; ppm: number } | null = null;
+  private coastEdges: Float32Array = new Float32Array(0);
+  private provinceEdges: Float32Array = new Float32Array(0);
+  private markedTiles: GameTile[] = [];
+  private dpr = 1;
+  private cssWidth = 1;
+  private bodyFont = 'sans-serif';
+  private rafId: number | null = null;
   private dragging = false;
   private dragX = 0;
   private dragY = 0;
@@ -95,8 +108,9 @@ export class MapView {
     private world: GameWorld,
     private hooks: MapHooks,
   ) {
+    this.bodyFont = getComputedStyle(document.body).fontFamily || 'sans-serif';
     this.bind();
-    this.measure();
+    this.prepareWorld();
     this.fit();
     this.draw();
   }
@@ -106,7 +120,7 @@ export class MapView {
     this.hovered = null;
     this.selected = null;
     this.cache = null;
-    this.measure();
+    this.prepareWorld();
     this.fit();
     this.draw();
   }
@@ -164,9 +178,58 @@ export class MapView {
   resize(): void {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const rect = this.canvas.getBoundingClientRect();
+    this.cssWidth = Math.max(1, rect.width);
     this.canvas.width = Math.max(1, Math.round(rect.width * dpr));
     this.canvas.height = Math.max(1, Math.round(rect.height * dpr));
+    this.dpr = this.canvas.width / this.cssWidth;
     this.draw();
+  }
+
+  private scheduleDraw(): void {
+    if (this.rafId !== null) return;
+    this.rafId = requestAnimationFrame(() => {
+      this.rafId = null;
+      this.draw();
+    });
+  }
+
+  private prepareWorld(): void {
+    this.measure();
+    this.buildBorders();
+    this.markedTiles = this.world.tiles.filter(
+      (t) => t.kind === 'land' && (t.wonderName || t.commodity || t.airportName || t.portName),
+    );
+  }
+
+  private buildBorders(): void {
+    const coast: number[] = [];
+    const province: number[] = [];
+    const r = this.world.layout.radius;
+    const byKey = this.world.byKey;
+    for (const tile of this.world.tiles) {
+      if (tile.kind === 'water') continue;
+      const axial = offsetToAxial(tile);
+      for (let e = 0; e < 6; e++) {
+        const nb = axialToOffset({ q: axial.q + EDGE_AXIAL_DQ[e], r: axial.r + EDGE_AXIAL_DR[e] });
+        const other = byKey.get(hexKey(nb.col, nb.row));
+        let kind: 'coast' | 'province' | null = null;
+        if (!other || other.kind === 'water') {
+          kind = 'coast';
+        } else if (other.provinceId !== tile.provinceId) {
+          if (tile.key < other.key) kind = 'province';
+        }
+        if (!kind) continue;
+        const eNext = (e + 1) % 6;
+        const ax = tile.x + r * HEX_COS[e];
+        const ay = tile.y + r * HEX_SIN[e];
+        const bx = tile.x + r * HEX_COS[eNext];
+        const by = tile.y + r * HEX_SIN[eNext];
+        const target = kind === 'coast' ? coast : province;
+        target.push(ax, ay, bx, by);
+      }
+    }
+    this.coastEdges = Float32Array.from(coast);
+    this.provinceEdges = Float32Array.from(province);
   }
 
   private measure(): void {
@@ -197,17 +260,16 @@ export class MapView {
     });
     this.canvas.addEventListener('pointermove', (ev) => {
       if (this.dragging) {
-        const dpr = this.canvas.width / Math.max(1, this.canvas.getBoundingClientRect().width);
-        this.camera.x = this.dragCamX - ((ev.clientX - this.dragX) * dpr) / this.camera.zoom;
-        this.camera.y = this.dragCamY - ((ev.clientY - this.dragY) * dpr) / this.camera.zoom;
-        this.draw();
+        this.camera.x = this.dragCamX - ((ev.clientX - this.dragX) * this.dpr) / this.camera.zoom;
+        this.camera.y = this.dragCamY - ((ev.clientY - this.dragY) * this.dpr) / this.camera.zoom;
+        this.scheduleDraw();
         return;
       }
       const tile = this.pick(ev.clientX, ev.clientY);
       if (tile?.key !== this.hovered?.key) {
         this.hovered = tile;
         this.hooks.onHover(tile);
-        this.draw();
+        this.scheduleDraw();
       }
     });
     this.canvas.addEventListener('pointerup', (ev) => {
@@ -238,7 +300,7 @@ export class MapView {
         const after = this.eventToWorld(ev.clientX, ev.clientY);
         this.camera.x += before.x - after.x;
         this.camera.y += before.y - after.y;
-        this.draw();
+        this.scheduleDraw();
       },
       { passive: false },
     );
@@ -307,8 +369,7 @@ export class MapView {
   }
 
   private hexPx(): number {
-    const dpr = this.canvas.width / Math.max(1, this.canvas.getBoundingClientRect().width || 1);
-    return (this.world.layout.width * this.camera.zoom) / dpr;
+    return (this.world.layout.width * this.camera.zoom) / this.dpr;
   }
 
   private draw(): void {
@@ -426,12 +487,9 @@ export class MapView {
 
   private pathHex(ctx: CanvasRenderingContext2D, cx: number, cy: number, radius: number): void {
     ctx.beginPath();
-    for (let i = 0; i < 6; i++) {
-      const angle = (Math.PI / 180) * (60 * i - 30);
-      const x = cx + radius * Math.cos(angle);
-      const y = cy + radius * Math.sin(angle);
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
+    ctx.moveTo(cx + radius * HEX_COS[0], cy + radius * HEX_SIN[0]);
+    for (let i = 1; i < 6; i++) {
+      ctx.lineTo(cx + radius * HEX_COS[i], cy + radius * HEX_SIN[i]);
     }
     ctx.closePath();
   }
@@ -443,57 +501,37 @@ export class MapView {
     };
   }
 
+  private strokeEdgeBuffer(ctx: CanvasRenderingContext2D, edges: Float32Array, style: string): void {
+    if (edges.length === 0) return;
+    const zoom = this.camera.zoom;
+    const camX = this.camera.x;
+    const camY = this.camera.y;
+    const halfW = this.canvas.width / 2;
+    const halfH = this.canvas.height / 2;
+    const maxW = this.canvas.width + 20;
+    const maxH = this.canvas.height + 20;
+    ctx.strokeStyle = style;
+    ctx.beginPath();
+    for (let i = 0; i < edges.length; i += 4) {
+      const sax = (edges[i] - camX) * zoom + halfW;
+      const say = (edges[i + 1] - camY) * zoom + halfH;
+      const sbx = (edges[i + 2] - camX) * zoom + halfW;
+      const sby = (edges[i + 3] - camY) * zoom + halfH;
+      if ((sax < -20 && sbx < -20) || (sax > maxW && sbx > maxW)) continue;
+      if ((say < -20 && sby < -20) || (say > maxH && sby > maxH)) continue;
+      ctx.moveTo(sax, say);
+      ctx.lineTo(sbx, sby);
+    }
+    ctx.stroke();
+  }
+
   private drawBorders(ctx: CanvasRenderingContext2D, live: boolean): void {
     if (!live && this.hexPx() < 3) return;
     ctx.save();
     ctx.lineWidth = Math.max(1.2, this.hexPx() * 0.08);
     ctx.lineJoin = 'round';
-    const seen = new Set<string>();
-    const margin = 40;
-    for (const tile of this.world.tiles) {
-      if (tile.kind === 'water') continue;
-      const origin = this.toScreen(tile.x, tile.y);
-      if (origin.x < -margin || origin.y < -margin || origin.x > this.canvas.width + margin || origin.y > this.canvas.height + margin) {
-        continue;
-      }
-      const corners = hexCorners(this.world.layout, tile.col, tile.row);
-      for (let e = 0; e < 6; e++) {
-        const a = corners[e];
-        const b = corners[(e + 1) % 6];
-        const mx = (a.x + b.x) / 2;
-        const my = (a.y + b.y) / 2;
-        let otherKey = '';
-        let best = Infinity;
-        for (const n of hexNeighbors(tile)) {
-          const c = hexCenter(this.world.layout, n.col, n.row);
-          const d = (c.x - mx) ** 2 + (c.y - my) ** 2;
-          if (d < best) {
-            best = d;
-            otherKey = hexKey(n.col, n.row);
-          }
-        }
-        const other = this.world.byKey.get(otherKey);
-        const border =
-          !other || other.kind === 'water'
-            ? 'coast'
-            : other.provinceId !== tile.provinceId
-              ? 'province'
-              : null;
-        if (!border) continue;
-        const id = `${Math.round(a.x)},${Math.round(a.y)},${Math.round(b.x)}`;
-        if (seen.has(id)) continue;
-        seen.add(id);
-        const sa = this.toScreen(a.x, a.y);
-        const sb = this.toScreen(b.x, b.y);
-        if (sa.x < -20 && sb.x < -20) continue;
-        if (sa.x > this.canvas.width + 20 && sb.x > this.canvas.width + 20) continue;
-        ctx.strokeStyle = border === 'coast' ? 'rgba(232,214,170,0.55)' : 'rgba(200,163,74,0.7)';
-        ctx.beginPath();
-        ctx.moveTo(sa.x, sa.y);
-        ctx.lineTo(sb.x, sb.y);
-        ctx.stroke();
-      }
-    }
+    this.strokeEdgeBuffer(ctx, this.coastEdges, 'rgba(232,214,170,0.55)');
+    this.strokeEdgeBuffer(ctx, this.provinceEdges, 'rgba(200,163,74,0.7)');
     ctx.restore();
   }
 
@@ -503,9 +541,8 @@ export class MapView {
     ctx.save();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = `${Math.max(9, px * 0.28)}px ${getComputedStyle(document.body).fontFamily}`;
-    for (const tile of this.world.tiles) {
-      if (tile.kind !== 'land') continue;
+    ctx.font = `${Math.max(9, px * 0.28)}px ${this.bodyFont}`;
+    for (const tile of this.markedTiles) {
       const s = this.toScreen(tile.x, tile.y);
       if (s.x < -20 || s.y < -20 || s.x > this.canvas.width + 20 || s.y > this.canvas.height + 20) continue;
       if (tile.wonderName && px >= 8) {

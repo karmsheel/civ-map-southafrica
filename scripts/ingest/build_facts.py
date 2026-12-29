@@ -1014,6 +1014,9 @@ def main() -> None:
         fh.write(elev)
     with open(os.path.join(OUT_DIR, "mask.bin"), "wb") as fh:
         fh.write(mask)
+    from pack_grids import pack_all
+
+    pack_all(OUT_DIR)
     log(
         "wrote "
         + json_path

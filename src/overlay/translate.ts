@@ -16,7 +16,7 @@ import {
   type HexCoord,
   type HexLayout,
 } from '../core/hex.ts';
-import { createProjection, project, unproject, type Projection } from '../core/geo.ts';
+import { createProjection, M_PER_DEG_LAT, M_PER_DEG_LON, project, unproject, type Projection } from '../core/geo.ts';
 import type { AirportFact, Facts, NamedPoint, PlaceFact, PlantFact } from '../facts/types.ts';
 import {
   COMMODITY_NAME,
@@ -107,6 +107,19 @@ export interface GameWorld {
 
 const ZERO: Yields = { food: 0, production: 0, gold: 0 };
 
+const HEX_RING_COS = Array.from({ length: 6 }, (_, i) => Math.cos((Math.PI / 180) * (60 * i - 30)));
+const HEX_RING_SIN = Array.from({ length: 6 }, (_, i) => Math.sin((Math.PI / 180) * (60 * i - 30)));
+
+const SKIRT_EVEN = [...hexRing({ col: 0, row: 0 }, 1), ...hexRing({ col: 0, row: 0 }, 2)];
+const SKIRT_ODD = [...hexRing({ col: 0, row: 1 }, 1), ...hexRing({ col: 0, row: 1 }, 2)].map((h) => ({
+  col: h.col,
+  row: h.row - 1,
+}));
+const SKIRT_EVEN_DC = Int8Array.from(SKIRT_EVEN, (h) => h.col);
+const SKIRT_EVEN_DR = Int8Array.from(SKIRT_EVEN, (h) => h.row);
+const SKIRT_ODD_DC = Int8Array.from(SKIRT_ODD, (h) => h.col);
+const SKIRT_ODD_DR = Int8Array.from(SKIRT_ODD, (h) => h.row);
+
 function add(a: Yields, b: Partial<Yields>): Yields {
   return {
     food: a.food + (b.food ?? 0),
@@ -185,30 +198,31 @@ function hexRange(facts: Facts, layout: HexLayout, projection: Projection): { mi
 }
 
 function reliefOf(facts: Facts, projection: Projection, lat: number, lon: number, radius: number): { elev: number; relief: number } {
-  const centre = project(projection, lat, lon);
-  const samples: number[] = [];
+  const centreX = (lon - projection.center.lon) * M_PER_DEG_LON * projection.lonScale;
+  const centreY = -(lat - projection.center.lat) * M_PER_DEG_LAT;
+  const invLonScale = 1 / (M_PER_DEG_LON * projection.lonScale);
+  const invLatScale = 1 / M_PER_DEG_LAT;
+  const probeR = radius * 0.62;
+  let count = 0;
+  let first = 0;
+  let min = Infinity;
+  let max = -Infinity;
   const take = (la: number, lo: number) => {
     if (sampleMask(facts, la, lo) === 0) return;
-    samples.push(sampleElev(facts, la, lo));
+    const e = sampleElev(facts, la, lo);
+    if (count === 0) first = e;
+    count++;
+    if (e < min) min = e;
+    if (e > max) max = e;
   };
   take(lat, lon);
   for (let i = 0; i < 6; i++) {
-    const angle = (Math.PI / 180) * (60 * i - 30);
-    const p = unproject(
-      projection,
-      centre.x + Math.cos(angle) * radius * 0.62,
-      centre.y + Math.sin(angle) * radius * 0.62,
-    );
-    take(p.lat, p.lon);
+    const px = centreX + HEX_RING_COS[i] * probeR;
+    const py = centreY + HEX_RING_SIN[i] * probeR;
+    take(projection.center.lat - py * invLatScale, projection.center.lon + px * invLonScale);
   }
-  if (samples.length === 0) return { elev: sampleElev(facts, lat, lon), relief: 0 };
-  let min = samples[0];
-  let max = samples[0];
-  for (const v of samples) {
-    if (v < min) min = v;
-    if (v > max) max = v;
-  }
-  return { elev: samples[0], relief: max - min };
+  if (count === 0) return { elev: sampleElev(facts, lat, lon), relief: 0 };
+  return { elev: first, relief: max - min };
 }
 
 export function hexOf(facts: Facts, lat: number, lon: number, spacingKm: number): HexCoord {
@@ -227,11 +241,12 @@ function industryDistrict(industry: string): string {
 
 function pushPoint<T extends { lat: number; lon: number }>(
   map: Map<string, T[]>,
-  facts: Facts,
-  spacingKm: number,
+  projection: Projection,
+  layout: HexLayout,
   item: T,
 ): void {
-  const h = hexOf(facts, item.lat, item.lon, spacingKm);
+  const p = project(projection, item.lat, item.lon);
+  const h = worldToHex(layout, p.x, p.y);
   const key = hexKey(h.col, h.row);
   const list = map.get(key);
   if (list) list.push(item);
@@ -253,37 +268,76 @@ export function surveyHexes(facts: Facts, spacingKm: number): {
   const projection = createProjection(facts.anchor);
   const layout = createLayout(radiusM(spacingKm));
   const range = hexRange(facts, layout, projection);
-  const land = new Set<string>();
-  const foreign = new Set<string>();
-  let candidates = 0;
+
+  const pad = 2;
+  const c0 = range.minC - pad;
+  const r0 = range.minR - pad;
+  const spanC = range.maxC - range.minC + 1;
+  const spanR = range.maxR - range.minR + 1;
+  const W = spanC + pad * 2;
+  const H = spanR + pad * 2;
+  // 0 empty, 1 land, 2 foreign, 3 skirt
+  const cells = new Uint8Array(W * H);
+
+  const { stepDeg, originLon, originLat, cols, rows } = facts.grid;
+  const maskArr = facts.mask;
+  const invStep = 1 / stepDeg;
+  const invLonScale = 1 / (M_PER_DEG_LON * projection.lonScale);
+  const invLatScale = 1 / M_PER_DEG_LAT;
+  const centerLat = projection.center.lat;
+  const centerLon = projection.center.lon;
+  const width = layout.width;
+  const rowStep = layout.rowStep;
+
+  let land = 0;
+  let foreign = 0;
+  const candidates = spanC * spanR;
+
   for (let row = range.minR; row <= range.maxR; row++) {
+    const lat = centerLat - rowStep * row * invLatScale;
+    const gr = Math.floor((originLat - lat) * invStep);
+    if (gr < 0 || gr >= rows) continue;
+    const gridRowOff = gr * cols;
+    const rowShift = (row & 1) * 0.5;
+    const cellRowOff = (row - r0) * W - c0;
     for (let col = range.minC; col <= range.maxC; col++) {
-      candidates++;
-      const centre = hexCenter(layout, col, row);
-      const geo = unproject(projection, centre.x, centre.y);
-      const value = sampleMask(facts, geo.lat, geo.lon);
+      const lon = centerLon + width * (col + rowShift) * invLonScale;
+      const gc = Math.floor((lon - originLon) * invStep);
+      if (gc < 0 || gc >= cols) continue;
+      const value = maskArr[gridRowOff + gc];
       if (value <= 0) continue;
-      const key = hexKey(col, row);
-      if (value >= 100) foreign.add(key);
-      else land.add(key);
-    }
-  }
-  let waterSkirt = 0;
-  const seen = new Set<string>([...land, ...foreign]);
-  for (const key of land) {
-    const [col, row] = key.split(',').map(Number);
-    for (const ring of [1, 2]) {
-      for (const n of hexRing({ col, row }, ring)) {
-        const nk = hexKey(n.col, n.row);
-        if (seen.has(nk)) continue;
-        seen.add(nk);
-        waterSkirt++;
+      if (value >= 100) {
+        cells[cellRowOff + col] = 2;
+        foreign++;
+      } else {
+        cells[cellRowOff + col] = 1;
+        land++;
       }
     }
   }
+
+  let waterSkirt = 0;
+  for (let row = range.minR; row <= range.maxR; row++) {
+    const gr = row - r0;
+    const rowOff = gr * W;
+    const dcArr = (row & 1) === 0 ? SKIRT_EVEN_DC : SKIRT_ODD_DC;
+    const drArr = (row & 1) === 0 ? SKIRT_EVEN_DR : SKIRT_ODD_DR;
+    for (let col = range.minC; col <= range.maxC; col++) {
+      const gc = col - c0;
+      if (cells[rowOff + gc] !== 1) continue;
+      for (let k = 0; k < 18; k++) {
+        const idx = (gr + drArr[k]) * W + (gc + dcArr[k]);
+        if (cells[idx] === 0) {
+          cells[idx] = 3;
+          waterSkirt++;
+        }
+      }
+    }
+  }
+
   return {
-    land: land.size,
-    foreign: foreign.size,
+    land,
+    foreign,
     waterSkirt,
     candidateHexes: candidates,
     ms: performance.now() - t0,
@@ -300,15 +354,33 @@ export function translate(facts: Facts, spacingKm: number): GameWorld {
   const tiles: GameTile[] = [];
   const byKey = new Map<string, GameTile>();
 
-  const make = (col: number, row: number, waterSkirt: boolean): GameTile | null => {
-    const centre = hexCenter(layout, col, row);
-    const geo = unproject(projection, centre.x, centre.y);
-    const mask = waterSkirt ? 0 : sampleMask(facts, geo.lat, geo.lon);
-    if (!waterSkirt && mask <= 0) return null;
+  const make = (
+    col: number,
+    row: number,
+    waterSkirt: boolean,
+    precomputed?: { x: number; y: number; lat: number; lon: number; mask: number },
+  ): GameTile | null => {
+    let x: number;
+    let y: number;
+    let lat: number;
+    let lon: number;
+    let mask: number;
+    if (precomputed) {
+      ({ x, y, lat, lon, mask } = precomputed);
+    } else {
+      const centre = hexCenter(layout, col, row);
+      const geo = unproject(projection, centre.x, centre.y);
+      x = centre.x;
+      y = centre.y;
+      lat = geo.lat;
+      lon = geo.lon;
+      mask = waterSkirt ? 0 : sampleMask(facts, lat, lon);
+      if (!waterSkirt && mask <= 0) return null;
+    }
     const cls = maskClass(facts, mask);
     const kind = waterSkirt ? 'water' : cls.kind;
-    const measured = kind === 'water' ? { elev: 0, relief: 0 } : reliefOf(facts, projection, geo.lat, geo.lon, radius);
-    const rainMm = kind === 'land' ? sampleRain(facts, geo.lat, geo.lon) : null;
+    const measured = kind === 'water' ? { elev: 0, relief: 0 } : reliefOf(facts, projection, lat, lon, radius);
+    const rainMm = kind === 'land' ? sampleRain(facts, lat, lon) : null;
     const terrain = classifyTerrain({
       water: kind === 'water',
       coast: false,
@@ -323,10 +395,10 @@ export function translate(facts: Facts, spacingKm: number): GameWorld {
       key: hexKey(col, row),
       col,
       row,
-      x: centre.x,
-      y: centre.y,
-      lat: geo.lat,
-      lon: geo.lon,
+      x,
+      y,
+      lat,
+      lon,
       kind,
       provinceId: cls.provinceId,
       districtId: cls.districtId,
@@ -352,7 +424,7 @@ export function translate(facts: Facts, spacingKm: number): GameWorld {
       const geo = unproject(projection, centre.x, centre.y);
       const mask = sampleMask(facts, geo.lat, geo.lon);
       if (mask <= 0) continue;
-      const tile = make(col, row, false);
+      const tile = make(col, row, false, { x: centre.x, y: centre.y, lat: geo.lat, lon: geo.lon, mask });
       if (!tile) continue;
       tiles.push(tile);
       byKey.set(tile.key, tile);
@@ -391,13 +463,13 @@ export function translate(facts: Facts, spacingKm: number): GameWorld {
   const ports = new Map<string, NamedPoint[]>();
   const parks = new Map<string, NamedPoint[]>();
   const campuses = new Map<string, NamedPoint[]>();
-  for (const p of facts.places) pushPoint(places, facts, spacingKm, p);
-  for (const p of facts.airports) if (airportVisible(p.type, spacingKm)) pushPoint(airports, facts, spacingKm, p);
-  for (const p of facts.plants) if (plantVisible(p.capacityMw, spacingKm)) pushPoint(plants, facts, spacingKm, p);
-  for (const p of facts.mines) pushPoint(mines, facts, spacingKm, p);
-  for (const p of facts.ports) pushPoint(ports, facts, spacingKm, p);
-  for (const p of facts.parks) pushPoint(parks, facts, spacingKm, p);
-  for (const p of facts.universities) pushPoint(campuses, facts, spacingKm, p);
+  for (const p of facts.places) pushPoint(places, projection, layout, p);
+  for (const p of facts.airports) if (airportVisible(p.type, spacingKm)) pushPoint(airports, projection, layout, p);
+  for (const p of facts.plants) if (plantVisible(p.capacityMw, spacingKm)) pushPoint(plants, projection, layout, p);
+  for (const p of facts.mines) pushPoint(mines, projection, layout, p);
+  for (const p of facts.ports) pushPoint(ports, projection, layout, p);
+  for (const p of facts.parks) pushPoint(parks, projection, layout, p);
+  for (const p of facts.universities) pushPoint(campuses, projection, layout, p);
 
   for (const tile of tiles) {
     const mineList = mines.get(tile.key);

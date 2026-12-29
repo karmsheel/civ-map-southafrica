@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { Facts, FactsMeta } from '../src/facts/types.ts';
-import { translate } from '../src/overlay/translate.ts';
+import { unpackGridPack } from '../src/facts/load.ts';
+import { surveyHexes, translate } from '../src/overlay/translate.ts';
 import { reportResolution } from '../src/overlay/study.ts';
 
 function loadFacts(): Facts {
@@ -48,5 +49,34 @@ describe('committed South Africa facts', () => {
     expect(coarse?.km).toBeLessThan(25);
     expect(fine!.hexes).toBeGreaterThanOrEqual(coarse!.hexes);
     expect(at10.landHexes).toBeGreaterThan(at25.landHexes * 4);
+  });
+
+  it('unpacks grid.pack bit-for-bit identically to elev.bin and mask.bin', async () => {
+    const raw = readFileSync('public/data/sa/grid.pack');
+    const ab = new Uint8Array(raw).buffer;
+    const unpacked = await unpackGridPack(ab);
+    expect(unpacked.stride).toBe(1);
+    expect(unpacked.cols).toBe(facts.grid.cols);
+    expect(unpacked.rows).toBe(facts.grid.rows);
+    expect(unpacked.mask.length).toBe(facts.mask.length);
+    expect(unpacked.elevation.length).toBe(facts.elevation.length);
+    let maskDiffs = 0;
+    let elevDiffs = 0;
+    for (let i = 0; i < facts.mask.length; i++) {
+      if (unpacked.mask[i] !== facts.mask[i]) maskDiffs++;
+      if (unpacked.elevation[i] !== facts.elevation[i]) elevDiffs++;
+    }
+    expect(maskDiffs).toBe(0);
+    expect(elevDiffs).toBe(0);
+  });
+
+  it('matches surveyHexes counts exactly against translate', () => {
+    for (const km of [25, 10]) {
+      const world = translate(facts, km);
+      const survey = surveyHexes(facts, km);
+      expect(survey.land).toBe(world.landTiles);
+      expect(survey.foreign).toBe(world.foreignTiles);
+      expect(survey.waterSkirt).toBe(world.waterTiles);
+    }
   });
 });

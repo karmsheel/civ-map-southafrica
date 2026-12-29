@@ -5,7 +5,7 @@
 
 import './sa.css';
 import type { Facts } from '../facts/types.ts';
-import { loadFacts } from '../facts/load.ts';
+import { ensureFullFacts, isFullGrid, loadFacts } from '../facts/load.ts';
 import { RULE_NOTES, TERRAIN } from '../overlay/rules.ts';
 import {
   PAINT_MAX_LAND,
@@ -24,9 +24,9 @@ export async function boot(root: HTMLElement): Promise<void> {
   const bootEl = root.querySelector<HTMLElement>('#boot')!;
   const status = root.querySelector<HTMLElement>('#boot-status')!;
   try {
-    status.textContent = 'Loading the fact store…';
-    const facts = await loadFacts();
     const initial = sizeFromHash();
+    status.textContent = 'Loading the fact store…';
+    const facts = await loadFacts(undefined, { detail: initial === 25 ? 'coarse' : 'full' });
     status.textContent = `Translating onto ${initial} km hexes…`;
     let world = translate(facts, initial);
     if (world.landTiles > PAINT_MAX_LAND) {
@@ -83,7 +83,7 @@ function shell(): HTMLElement {
   return el;
 }
 
-function mount(root: HTMLElement, facts: Facts, initial: GameWorld): void {
+function mount(root: HTMLElement, initialFacts: Facts, initial: GameWorld): void {
   const canvas = root.querySelector<HTMLCanvasElement>('#map')!;
   const yields = root.querySelector<HTMLElement>('#yields')!;
   const status = root.querySelector<HTMLElement>('#status')!;
@@ -91,8 +91,29 @@ function mount(root: HTMLElement, facts: Facts, initial: GameWorld): void {
   const study = root.querySelector<HTMLElement>('#study')!;
   const lenses = root.querySelector<HTMLElement>('#lenses')!;
   const res = root.querySelector<HTMLElement>('#res')!;
+  let facts = initialFacts;
   let world = initial;
   let reports: ResolutionReport[] = [];
+  let studyStarted = false;
+  let fullFactsPromise: Promise<Facts> | null = null;
+  let switchSeq = 0;
+
+  const requireFullFacts = async (): Promise<Facts> => {
+    if (isFullGrid(facts)) return facts;
+    if (!fullFactsPromise) {
+      status.textContent = 'Loading full 0.01° elevation grid…';
+      fullFactsPromise = ensureFullFacts(facts)
+        .then((full) => {
+          facts = full;
+          return full;
+        })
+        .catch((err) => {
+          fullFactsPromise = null;
+          throw err;
+        });
+    }
+    return fullFactsPromise;
+  };
 
   const view = new MapView(canvas, world, {
     onHover: (tile) => {
@@ -135,12 +156,24 @@ function mount(root: HTMLElement, facts: Facts, initial: GameWorld): void {
     btn.textContent = `${size} km`;
     btn.addEventListener('click', () => {
       if (size === world.spacingKm) return;
-      world = translate(facts, size);
-      location.hash = String(size);
-      view.setWorld(world);
-      paintChrome();
-      reports = reports.map((r) => (r.spacingKm === size ? reportResolution(facts, size, world) : r));
-      renderStudy(study, reports, facts);
+      const seq = ++switchSeq;
+      void (async () => {
+        try {
+          const activeFacts = size < 25 ? await requireFullFacts() : facts;
+          if (seq !== switchSeq) return;
+          status.textContent = `Translating onto ${size} km hexes…`;
+          world = translate(activeFacts, size);
+          location.hash = String(size);
+          view.setWorld(world);
+          paintChrome();
+          if (reports.length > 0 && isFullGrid(activeFacts)) {
+            reports = reports.map((r) => (r.spacingKm === size ? reportResolution(activeFacts, size, world) : r));
+            renderStudy(study, reports, activeFacts);
+          }
+        } catch (error) {
+          status.textContent = error instanceof Error ? error.message : String(error);
+        }
+      })();
     });
     res.append(btn);
   }
@@ -152,6 +185,28 @@ function mount(root: HTMLElement, facts: Facts, initial: GameWorld): void {
   root.querySelector('#study-btn')!.addEventListener('click', () => {
     study.hidden = !study.hidden;
     study.classList.toggle('open', !study.hidden);
+    if (!study.hidden && !studyStarted) {
+      studyStarted = true;
+      study.innerHTML = '<h2>Resolution</h2><p>Measuring the same facts at 25, 10, 5, 2 and 1 km…</p>';
+      const wasFull = isFullGrid(facts);
+      void requireFullFacts()
+        .then((full) => {
+          const painted =
+            wasFull
+              ? world
+              : world.spacingKm === 25
+                ? translate(full, 25)
+                : world;
+          scheduleStudy(full, painted, (next) => {
+            reports = next;
+            renderStudy(study, reports, full);
+          });
+        })
+        .catch((error) => {
+          studyStarted = false;
+          study.innerHTML = `<h2>Resolution</h2><p>${escapeHtml(error instanceof Error ? error.message : String(error))}</p>`;
+        });
+    }
   });
   root.querySelector('#sources-btn')!.addEventListener('click', () => openSources(root, facts));
 
@@ -181,14 +236,9 @@ function mount(root: HTMLElement, facts: Facts, initial: GameWorld): void {
   });
 
   paintChrome();
-  study.innerHTML = '<h2>Resolution</h2><p>Measuring the same facts at 25, 10, 5, 2 and 1 km…</p>';
-  scheduleStudy(facts, world, (next) => {
-    reports = next;
-    renderStudy(study, reports, facts);
-  });
 }
 
-function scheduleStudy(facts: Facts, world: GameWorld, onUpdate: (reports: ResolutionReport[]) => void): void {
+function scheduleStudy(facts: Facts, currentWorld: GameWorld | undefined, onUpdate: (reports: ResolutionReport[]) => void): void {
   const sizes = [...STUDY_SIZES_KM];
   const reports: ResolutionReport[] = [];
   const step = () => {
@@ -197,12 +247,12 @@ function scheduleStudy(facts: Facts, world: GameWorld, onUpdate: (reports: Resol
       onUpdate(reports);
       return;
     }
-    const painted = size === world.spacingKm ? world : undefined;
+    const painted = currentWorld && size === currentWorld.spacingKm ? currentWorld : undefined;
     reports.push(reportResolution(facts, size, painted));
     onUpdate(reports);
-    setTimeout(step, 30);
+    setTimeout(step, 16);
   };
-  setTimeout(step, 40);
+  setTimeout(step, 16);
 }
 
 function yieldLine(world: GameWorld): string {

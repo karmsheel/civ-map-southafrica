@@ -13,6 +13,7 @@
     "test:watch": "vitest",
     "fetch-data": "node scripts/fetch-osm.mjs",
     "ingest": "python3 scripts/ingest/build_facts.py",
+    "pack-facts": "python3 scripts/ingest/pack_grids.py",
     "screenshots": "node tools/screenshot.mjs"
   },
   "devDependencies": {
